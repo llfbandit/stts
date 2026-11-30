@@ -41,3 +41,38 @@ class TtsStateStreamHandler: NSObject, FlutterStreamHandler {
     }
   }
 }
+
+class TtsProgressStreamHandler: NSObject, FlutterStreamHandler {
+  private var eventSink: FlutterEventSink?
+  
+  public func onListen(
+    withArguments arguments: Any?,
+    eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+      
+      self.eventSink = events
+      return nil
+    }
+  
+  public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    self.eventSink = nil
+    return nil
+  }
+  
+  func sendEvent(_ text: String, range: NSRange) {
+    let nsText = text as NSString
+    // Some voices report ranges outside of the text.
+    let end = min(range.location + range.length, nsText.length)
+    let start = min(range.location, end)
+
+    if let eventSink = eventSink {
+      DispatchQueue.main.async {
+        eventSink([
+          "text": text,
+          "start": start,
+          "end": end,
+          "word": nsText.substring(with: NSRange(location: start, length: end - start))
+        ])
+      }
+    }
+  }
+}

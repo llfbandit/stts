@@ -66,6 +66,21 @@ mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
   }
 
   @override
+  Future<bool> isLanguageAvailable(String language) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'isLanguageAvailable',
+      {'language': language},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<List<String>> getEngines() async {
+    final result = await _methodChannel.invokeMethod<List>('getEngines');
+    return result?.cast<String>() ?? [];
+  }
+
+  @override
   Future<void> setVoice(String voiceId) {
     return _methodChannel.invokeMethod<void>('setVoice', {
       'voiceId': voiceId,
@@ -126,6 +141,8 @@ mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
 
 mixin TtsEventChannel implements TtsEventChannelPlatformInterface {
   final _stateEventChannel = const EventChannel('com.llfbandit.tts/states');
+  final _progressEventChannel =
+      const EventChannel('com.llfbandit.tts/progress');
 
   @override
   Stream<TtsState> get onStateChanged =>
@@ -137,4 +154,18 @@ mixin TtsEventChannel implements TtsEventChannelPlatformInterface {
               _ => TtsState.stop,
             },
           );
+
+  @override
+  Stream<TtsProgress> get onProgress =>
+      _progressEventChannel.receiveBroadcastStream().map<TtsProgress>(
+        (event) {
+          final map = event as Map;
+          return TtsProgress(
+            map['text'] as String,
+            map['start'] as int,
+            map['end'] as int,
+            map['word'] as String,
+          );
+        },
+      );
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:stts/stts.dart';
@@ -79,6 +80,22 @@ void main() {
     expect(await tts.getVoicesByLanguage(language), isNotEmpty);
   });
 
+  testWidgets('checks language availability', (_) async {
+    if (!await ttsReady()) return;
+
+    final voices = await tts.getVoices();
+    final voice = voices.firstWhere((v) => v.languageInstalled);
+    expect(await tts.isLanguageAvailable(voice.language), isTrue);
+    expect(await tts.isLanguageAvailable('xx-XX'), isFalse);
+  });
+
+  testWidgets('lists engines', (_) async {
+    if (!await ttsReady()) return;
+
+    final engines = await tts.getEngines();
+    expect(engines, isAndroid ? isNotEmpty : isEmpty);
+  });
+
   testWidgets('sets language', (_) async {
     if (!await ttsReady()) return;
 
@@ -149,6 +166,30 @@ void main() {
     final started = await states.waitFor(TtsState.start);
     await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
   });
+
+  testWidgets('reports each word being spoken', (_) async {
+    if (!await ttsReady()) return;
+    if (isAndroid && await TestHooks.getSdkInt() < 26) {
+      skipTest('Word ranges need API 26.');
+      return;
+    }
+
+    final progress = StreamRecorder(tts.onProgress);
+    await tts.start(_longText);
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+    await progress.cancel();
+
+    expect(progress.events, isNotEmpty);
+    for (final event in progress.events) {
+      expect(event.text, _longText);
+      expect(event.word, _longText.substring(event.start, event.end));
+    }
+
+    final starts = progress.events.map((e) => e.start).toList();
+    expect(starts, orderedEquals([...starts]..sort()));
+  }, skip: kIsWeb);
 
   testWidgets('add mode: stops once after all utterances', (_) async {
     if (!await ttsReady()) return;

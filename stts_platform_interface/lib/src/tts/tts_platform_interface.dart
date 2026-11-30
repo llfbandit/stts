@@ -55,6 +55,16 @@ abstract class TtsMethodChannelPlatformInterface {
   /// Returns supported languages (e.g. fr-FR).
   Future<List<String>> getLanguages();
 
+  /// Checks if [language] can be spoken.
+  ///
+  /// [language] is language code (e.g. fr-FR)
+  Future<bool> isLanguageAvailable(String language) async => false;
+
+  /// Returns installed engines (package names).
+  ///
+  /// Android only, empty on other platforms.
+  Future<List<String>> getEngines() async => [];
+
   /// Sets voice by its ID.
   Future<void> setVoice(String voiceId);
 
@@ -89,4 +99,9 @@ abstract class TtsMethodChannelPlatformInterface {
 abstract class TtsEventChannelPlatformInterface {
   /// Stream for receiving Text-to-Speech states and errors.
   Stream<TtsState> get onStateChanged;
+
+  /// Stream for receiving the word being spoken.
+  ///
+  /// Android: API 26 and above.
+  Stream<TtsProgress> get onProgress => const Stream.empty();
 }

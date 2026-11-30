@@ -40,6 +40,7 @@ extension Comparable {
 
 class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private let ttsStateEventHandler: TtsStateStreamHandler
+  private let ttsProgressEventHandler: TtsProgressStreamHandler
   
   private var synthesizer: AVSpeechSynthesizer?
   private var language = AVSpeechSynthesisVoice.currentLanguageCode()
@@ -49,8 +50,9 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private var voiceId: String?
   private var queuedUtterances = [AVSpeechUtterance]()
   
-  init(_ ttsStateEventHandler: TtsStateStreamHandler) {
+  init(_ ttsStateEventHandler: TtsStateStreamHandler, _ ttsProgressEventHandler: TtsProgressStreamHandler) {
     self.ttsStateEventHandler = ttsStateEventHandler
+    self.ttsProgressEventHandler = ttsProgressEventHandler
     
     super.init()
     
@@ -175,6 +177,10 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     return Array(Set(AVSpeechSynthesisVoice.speechVoices().map { $0.language }))
   }
   
+  func isLanguageAvailable(_ language: String) -> Bool {
+    return getLanguages().contains(where: { isSameLanguageTag($0, language) })
+  }
+
   func setVoice(_ voiceId: String) {
     if let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {$0.identifier == voiceId}) {
       self.voiceId = voice.identifier
@@ -239,6 +245,13 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     ttsStateEventHandler.sendEvent(TtsState.start)
   }
   
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+    // Ignore utterances flushed or stopped since, their events can still arrive.
+    if !queuedUtterances.contains(where: { $0 === utterance }) { return }
+
+    ttsProgressEventHandler.sendEvent(utterance.speechString, range: characterRange)
+  }
+
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
     // Ignore utterances flushed or stopped since, their events can still arrive.
     if !queuedUtterances.contains(where: { $0 === utterance }) { return }

@@ -9,16 +9,22 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
 import com.llfbandit.stts.normalizeLanguageTag
+import com.llfbandit.stts.parseLanguageTag
 import com.llfbandit.stts.tts.model.TtsError
 import com.llfbandit.stts.tts.model.TtsOptions
 import com.llfbandit.stts.tts.model.TtsQueueMode
 import com.llfbandit.stts.tts.model.TtsState
+import com.llfbandit.stts.tts.stream.TtsProgressStreamHandler
 import com.llfbandit.stts.tts.stream.TtsStateStreamHandler
 import java.util.UUID
 
 data class UtteranceInfo(val id: String, val text: String, val silenceMs: Long? = null)
 
-class Tts(private val context: Context, private val ttsStateStreamHandler: TtsStateStreamHandler) {
+class Tts(
+  private val context: Context,
+  private val ttsStateStreamHandler: TtsStateStreamHandler,
+  private val ttsProgressStreamHandler: TtsProgressStreamHandler
+) {
   companion object {
     private const val LOG_TAG = "Tts"
     private const val SIL_PRE = "SIL_PRE_"
@@ -151,6 +157,18 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
     if (!isSupported()) return emptyList()
 
     return tts!!.availableLanguages.map { it.toLanguageTag() }
+  }
+
+  fun isLanguageAvailable(language: String): Boolean {
+    if (!isSupported()) return false
+
+    return tts!!.isLanguageAvailable(parseLanguageTag(language)) >= TextToSpeech.LANG_AVAILABLE
+  }
+
+  fun getEngines(): List<String> {
+    if (!isSupported()) return emptyList()
+
+    return tts!!.engines.map { it.name }
   }
 
   fun setVoice(voiceId: String) {
@@ -300,8 +318,10 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
     override fun onRangeStart(utteranceId: String, startAt: Int, endAt: Int, frame: Int) {
       uiThreadHandler.post {
         // Ignore ranges from an utterance already flushed or done.
-        if (utterances.firstOrNull()?.id == utteranceId) {
+        val info = utterances.firstOrNull()
+        if (info?.id == utteranceId) {
           utteranceLastPosition = startAt
+          ttsProgressStreamHandler.sendEvent(info.text, startAt, endAt)
         }
       }
 

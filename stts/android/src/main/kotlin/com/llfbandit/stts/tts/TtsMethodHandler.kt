@@ -73,6 +73,16 @@ class TtsMethodHandler(private val tts: Tts) : MethodCallHandler {
         result.success(tts.getLanguages())
       }
 
+      "isLanguageAvailable" -> {
+        callOrError<String>(call, result, "language", onCall = { lang ->
+          result.success(tts.isLanguageAvailable(lang))
+        })
+      }
+
+      "getEngines" -> {
+        result.success(tts.getEngines())
+      }
+
       "setVoice" -> {
         callOrError<String>(call, result, "voiceId", onCall = { voiceId ->
           tts.setVoice(voiceId)
