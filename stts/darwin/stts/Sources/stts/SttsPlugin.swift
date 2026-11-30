@@ -29,11 +29,16 @@ public class SttsPlugin: NSObject, FlutterPlugin {
     let ttsStateEventChannel = FlutterEventChannel(name: "com.llfbandit.tts/states", binaryMessenger: messenger)
     let ttsStateEventHandler = TtsStateStreamHandler()
     ttsStateEventChannel.setStreamHandler(ttsStateEventHandler)
+
+    let ttsProgressEventChannel = FlutterEventChannel(name: "com.llfbandit.tts/progress", binaryMessenger: messenger)
+    let ttsProgressEventHandler = TtsProgressStreamHandler()
+    ttsProgressEventChannel.setStreamHandler(ttsProgressEventHandler)
     
     let instance = SttsPlugin(
       sttStateEventHandler: sttStateEventHandler,
       sttResultEventHandler: sttResultEventHandler,
-      ttsStateEventHandler: ttsStateEventHandler
+      ttsStateEventHandler: ttsStateEventHandler,
+      ttsProgressEventHandler: ttsProgressEventHandler
     )
 
     sttMethodChannel.setMethodCallHandler(SttMethodHandler(instance.stt).handle)
@@ -47,9 +52,10 @@ public class SttsPlugin: NSObject, FlutterPlugin {
   
   init(sttStateEventHandler: SttStateStreamHandler,
        sttResultEventHandler: SttResultStreamHandler,
-       ttsStateEventHandler: TtsStateStreamHandler) {
+       ttsStateEventHandler: TtsStateStreamHandler,
+       ttsProgressEventHandler: TtsProgressStreamHandler) {
     stt = Stt(stateEventHandler: sttStateEventHandler, resultEventHandler: sttResultEventHandler)
-    tts = Tts(ttsStateEventHandler)
+    tts = Tts(ttsStateEventHandler, ttsProgressEventHandler)
   }
   
   #if os(iOS)

@@ -59,6 +59,16 @@ class TtsMethodHandler {
     case "getLanguages":
       result(tts.getLanguages())
 
+    case "isLanguageAvailable":
+      guard let language: String = call.arg("language") else {
+        return result(FlutterError.invalidArg("tts", "language"))
+      }
+
+      result(tts.isLanguageAvailable(language))
+
+    case "getEngines":
+      result([String]())
+
     case "setVoice":
       guard let voice: String = call.arg("voiceId") else {
         return result(FlutterError.invalidArg("tts", "voiceId"))
@@ -99,6 +109,14 @@ class TtsMethodHandler {
       }
 
       tts.setVolume(volume.floatValue)
+      result(nil)
+
+    case "setUseApplicationAudioSession":
+      guard let value: Bool = call.arg("value") else {
+        return result(FlutterError.invalidArg("tts", "value"))
+      }
+
+      tts.setUseApplicationAudioSession(value)
       result(nil)
 
     case "dispose":

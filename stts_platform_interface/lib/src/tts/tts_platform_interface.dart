@@ -55,6 +55,17 @@ abstract class TtsMethodChannelPlatformInterface {
   /// Returns supported languages (e.g. fr-FR).
   Future<List<String>> getLanguages();
 
+  /// Checks if [language] can be spoken.
+  ///
+  /// [language] is language code (e.g. fr-FR or fr).
+  /// A country is not required: fr-CA is available when any French voice is.
+  Future<bool> isLanguageAvailable(String language) async => false;
+
+  /// Returns installed engines (package names).
+  ///
+  /// Android only, empty on other platforms.
+  Future<List<String>> getEngines() async => [];
+
   /// Sets voice by its ID.
   Future<void> setVoice(String voiceId);
 
@@ -81,6 +92,13 @@ abstract class TtsMethodChannelPlatformInterface {
   /// 1.0 is the default volume.
   Future<void> setVolume(double volume);
 
+  /// Makes speech use the application audio session (category, mixing,
+  /// silent switch) instead of a session managed by the system.
+  ///
+  /// iOS only, ignored on other platforms. Defaults to false.
+  /// Reset by [dispose].
+  Future<void> setUseApplicationAudioSession(bool value) async {}
+
   /// Disposes Test-to-Speech instance.
   Future<void> dispose();
 }
@@ -89,4 +107,9 @@ abstract class TtsMethodChannelPlatformInterface {
 abstract class TtsEventChannelPlatformInterface {
   /// Stream for receiving Text-to-Speech states and errors.
   Stream<TtsState> get onStateChanged;
+
+  /// Stream for receiving the word being spoken.
+  ///
+  /// Android: API 26 and above.
+  Stream<TtsProgress> get onProgress => const Stream.empty();
 }

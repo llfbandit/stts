@@ -10,7 +10,9 @@ class TtsMethodHandler(private val tts: Tts) : MethodCallHandler {
   private var isInitialized = false
 
   override fun onMethodCall(call: MethodCall, result: Result) {
-    if (isInitialized || call.method == "dispose") {
+    // These calls don't need the engine.
+    val withoutEngine = call.method == "dispose" || call.method == "setUseApplicationAudioSession"
+    if (isInitialized || withoutEngine) {
       onSafeCall(call, result)
       return
     }
@@ -73,6 +75,16 @@ class TtsMethodHandler(private val tts: Tts) : MethodCallHandler {
         result.success(tts.getLanguages())
       }
 
+      "isLanguageAvailable" -> {
+        callOrError<String>(call, result, "language", onCall = { lang ->
+          result.success(tts.isLanguageAvailable(lang))
+        })
+      }
+
+      "getEngines" -> {
+        result.success(tts.getEngines())
+      }
+
       "setVoice" -> {
         callOrError<String>(call, result, "voiceId", onCall = { voiceId ->
           tts.setVoice(voiceId)
@@ -109,6 +121,11 @@ class TtsMethodHandler(private val tts: Tts) : MethodCallHandler {
           tts.setVolume(volume.toFloat())
           result.success(null)
         })
+      }
+
+      // iOS only.
+      "setUseApplicationAudioSession" -> {
+        result.success(null)
       }
 
       "dispose" -> {

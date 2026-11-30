@@ -12,6 +12,7 @@ class Tts extends TtsPlatformInterface {
   double _pitch = 1.0; // 0.0 - 2.0
   late final bool _supported;
   StreamController<TtsState>? _stateStreamCtrl;
+  StreamController<TtsProgress>? _progressStreamCtrl;
   TtsState _state = TtsState.stop;
   var _utteranceLastPosition = 0;
   final _utterances = <SpeechSynthesisUtterance>[];
@@ -112,6 +113,9 @@ class Tts extends TtsPlatformInterface {
   }
 
   @override
+  Future<void> setUseApplicationAudioSession(bool value) async {}
+
+  @override
   Future<void> setPitch(double pitch) async {
     if (!_isSupported()) return;
 
@@ -147,6 +151,17 @@ class Tts extends TtsPlatformInterface {
     final voices = await _loadVoices();
     return voices.map((voice) => voice.lang).toSet().toList(growable: false);
   }
+
+  @override
+  Future<bool> isLanguageAvailable(String language) async {
+    // A country is not required, like Android: "en-AU" is available with any English voice.
+    final code = _languageCode(language);
+    final languages = await getLanguages();
+    return languages.any((lang) => _languageCode(lang) == code);
+  }
+
+  @override
+  Future<List<String>> getEngines() async => [];
 
   @override
   Future<void> setVoice(String voiceId) async {
@@ -201,6 +216,12 @@ class Tts extends TtsPlatformInterface {
     return _stateStreamCtrl!.stream;
   }
 
+  @override
+  Stream<TtsProgress> get onProgress {
+    _progressStreamCtrl ??= StreamController.broadcast();
+    return _progressStreamCtrl!.stream;
+  }
+
   void _updateState(TtsState state) {
     final ctrl = _stateStreamCtrl;
     if (ctrl == null) {
@@ -222,6 +243,20 @@ class Tts extends TtsPlatformInterface {
     if (ctrl.hasListener && !ctrl.isClosed) {
       ctrl.addError(error);
     }
+  }
+
+  // "en-US", "en_us" or "en" as "en".
+  String _languageCode(String tag) {
+    return tag.replaceAll('_', '-').split('-').first.toLowerCase();
+  }
+
+  void _updateProgress(String text, int charIndex, int charLength) {
+    final ctrl = _progressStreamCtrl;
+    if (ctrl == null || !ctrl.hasListener || ctrl.isClosed) return;
+
+    final end = (charIndex + charLength).clamp(0, text.length);
+    final start = charIndex.clamp(0, end);
+    ctrl.add(TtsProgress(text, start, end, text.substring(start, end)));
   }
 
   void _init() {
@@ -341,6 +376,7 @@ class Tts extends TtsPlatformInterface {
 
       if (event.name == 'word') {
         _utteranceLastPosition = event.charIndex;
+        _updateProgress(utterance.text, event.charIndex, event.charLength);
       }
     }.toJS;
 

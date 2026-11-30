@@ -41,6 +41,14 @@ class Tts extends TtsPlatformInterface {
   Future<List<String>> getLanguages() => _safeCall(_tts.getLanguages);
 
   @override
+  Future<bool> isLanguageAvailable(String language) {
+    return _safeCall(() => _tts.isLanguageAvailable(language));
+  }
+
+  @override
+  Future<List<String>> getEngines() => _safeCall(_tts.getEngines);
+
+  @override
   Future<void> setVoice(String voiceName) {
     return _safeCall(() => _tts.setVoice(voiceName));
   }
@@ -65,10 +73,18 @@ class Tts extends TtsPlatformInterface {
   }
 
   @override
+  Future<void> setUseApplicationAudioSession(bool value) {
+    return _safeCall(() => _tts.setUseApplicationAudioSession(value));
+  }
+
+  @override
   Future<void> dispose() => _safeCall(_tts.dispose);
 
   @override
   Stream<TtsState> get onStateChanged => _tts.onStateChanged;
+
+  @override
+  Stream<TtsProgress> get onProgress => _tts.onProgress;
 
   // Runs platform calls one at a time. Native implementations rely on it.
   Future<T> _safeCall<T>(Future<T> Function() fn) async {

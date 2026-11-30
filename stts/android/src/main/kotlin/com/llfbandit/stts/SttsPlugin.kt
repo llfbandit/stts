@@ -7,6 +7,7 @@ import com.llfbandit.stts.stt.stream.SttResultStreamHandler
 import com.llfbandit.stts.stt.stream.SttStateStreamHandler
 import com.llfbandit.stts.tts.Tts
 import com.llfbandit.stts.tts.TtsMethodHandler
+import com.llfbandit.stts.tts.stream.TtsProgressStreamHandler
 import com.llfbandit.stts.tts.stream.TtsStateStreamHandler
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -23,6 +24,7 @@ class SttsPlugin : FlutterPlugin, ActivityAware {
 
     const val TTS_METHODS_CHANNEL = "com.llfbandit.tts/methods"
     const val TTS_EVENTS_STATE_CHANNEL = "com.llfbandit.tts/states"
+    const val TTS_EVENTS_PROGRESS_CHANNEL = "com.llfbandit.tts/progress"
   }
 
   private var activityBinding: ActivityPluginBinding? = null
@@ -41,6 +43,8 @@ class SttsPlugin : FlutterPlugin, ActivityAware {
   private lateinit var ttsMethodChannel: MethodChannel
   private var ttsEventStateChannel: EventChannel? = null
   private val ttsStateStreamHandler = TtsStateStreamHandler()
+  private var ttsEventProgressChannel: EventChannel? = null
+  private val ttsProgressStreamHandler = TtsProgressStreamHandler()
 
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     val messenger = binding.binaryMessenger
@@ -59,8 +63,10 @@ class SttsPlugin : FlutterPlugin, ActivityAware {
     // TTS
     ttsEventStateChannel = EventChannel(messenger, TTS_EVENTS_STATE_CHANNEL)
     ttsEventStateChannel?.setStreamHandler(ttsStateStreamHandler)
+    ttsEventProgressChannel = EventChannel(messenger, TTS_EVENTS_PROGRESS_CHANNEL)
+    ttsEventProgressChannel?.setStreamHandler(ttsProgressStreamHandler)
 
-    tts = Tts(binding.applicationContext, ttsStateStreamHandler)
+    tts = Tts(binding.applicationContext, ttsStateStreamHandler, ttsProgressStreamHandler)
 
     ttsMethodChannel = MethodChannel(messenger, TTS_METHODS_CHANNEL)
     ttsMethodChannel.setMethodCallHandler(TtsMethodHandler(tts))
@@ -83,6 +89,9 @@ class SttsPlugin : FlutterPlugin, ActivityAware {
 
     ttsEventStateChannel?.setStreamHandler(null)
     ttsEventStateChannel = null
+
+    ttsEventProgressChannel?.setStreamHandler(null)
+    ttsEventProgressChannel = null
   }
 
   /////////////////////////////////////////////////////////////////////////////

@@ -40,6 +40,7 @@ extension Comparable {
 
 class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private let ttsStateEventHandler: TtsStateStreamHandler
+  private let ttsProgressEventHandler: TtsProgressStreamHandler
   
   private var synthesizer: AVSpeechSynthesizer?
   private var language = AVSpeechSynthesisVoice.currentLanguageCode()
@@ -47,10 +48,12 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private var rate: Float = 1.0 // 0.1 - 10.0
   private var volume: Float = 1.0 // 0.0 - 1.0
   private var voiceId: String?
+  private var usesApplicationAudioSession = false
   private var queuedUtterances = [AVSpeechUtterance]()
   
-  init(_ ttsStateEventHandler: TtsStateStreamHandler) {
+  init(_ ttsStateEventHandler: TtsStateStreamHandler, _ ttsProgressEventHandler: TtsProgressStreamHandler) {
     self.ttsStateEventHandler = ttsStateEventHandler
+    self.ttsProgressEventHandler = ttsProgressEventHandler
     
     super.init()
     
@@ -66,7 +69,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
       synthesizer = AVSpeechSynthesizer()
       
       #if os(iOS)
-      synthesizer?.usesApplicationAudioSession = false
+      synthesizer?.usesApplicationAudioSession = usesApplicationAudioSession
       #endif
 
       synthesizer?.delegate = self
@@ -139,6 +142,14 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     self.volume = volume.clamp(0.0, 1.0)
   }
   
+  func setUseApplicationAudioSession(_ value: Bool) {
+    usesApplicationAudioSession = value
+
+    #if os(iOS)
+    synthesizer?.usesApplicationAudioSession = value
+    #endif
+  }
+
   func setPitch(_ pitch: Float) {
     self.pitch = pitch.clamp(0.5, 2.0)
   }
@@ -175,6 +186,12 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     return Array(Set(AVSpeechSynthesisVoice.speechVoices().map { $0.language }))
   }
   
+  // A country is not required, like Android: "en-AU" is available with any English voice.
+  func isLanguageAvailable(_ language: String) -> Bool {
+    let code = languageCode(language)
+    return getLanguages().contains(where: { languageCode($0) == code })
+  }
+
   func setVoice(_ voiceId: String) {
     if let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {$0.identifier == voiceId}) {
       self.voiceId = voice.identifier
@@ -204,6 +221,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     setRate(1.0)
     volume = 1.0
     voiceId = nil
+    usesApplicationAudioSession = false
     queuedUtterances.removeAll()
     ttsStateEventHandler.currentState = .stop
   }
@@ -239,6 +257,13 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     ttsStateEventHandler.sendEvent(TtsState.start)
   }
   
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+    // Ignore utterances flushed or stopped since, their events can still arrive.
+    if !queuedUtterances.contains(where: { $0 === utterance }) { return }
+
+    ttsProgressEventHandler.sendEvent(utterance.speechString, range: characterRange)
+  }
+
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
     // Ignore utterances flushed or stopped since, their events can still arrive.
     if !queuedUtterances.contains(where: { $0 === utterance }) { return }
