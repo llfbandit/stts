@@ -57,7 +57,8 @@ abstract class TtsMethodChannelPlatformInterface {
 
   /// Checks if [language] can be spoken.
   ///
-  /// [language] is language code (e.g. fr-FR)
+  /// [language] is language code (e.g. fr-FR or fr).
+  /// A country is not required: fr-CA is available when any French voice is.
   Future<bool> isLanguageAvailable(String language) async => false;
 
   /// Returns installed engines (package names).

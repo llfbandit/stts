@@ -151,10 +151,10 @@ class Tts extends TtsPlatformInterface {
 
   @override
   Future<bool> isLanguageAvailable(String language) async {
+    // A country is not required, like Android: "en-AU" is available with any English voice.
+    final code = _languageCode(language);
     final languages = await getLanguages();
-    return languages.any(
-      (lang) => lang.toLowerCase() == language.toLowerCase(),
-    );
+    return languages.any((lang) => _languageCode(lang) == code);
   }
 
   @override
@@ -240,6 +240,11 @@ class Tts extends TtsPlatformInterface {
     if (ctrl.hasListener && !ctrl.isClosed) {
       ctrl.addError(error);
     }
+  }
+
+  // "en-US", "en_us" or "en" as "en".
+  String _languageCode(String tag) {
+    return tag.replaceAll('_', '-').split('-').first.toLowerCase();
   }
 
   void _updateProgress(String text, int charIndex, int charLength) {

@@ -60,9 +60,9 @@ class TtsProgressStreamHandler: NSObject, FlutterStreamHandler {
   
   func sendEvent(_ text: String, range: NSRange) {
     let nsText = text as NSString
-    // Some voices report ranges outside of the text.
-    let end = min(range.location + range.length, nsText.length)
-    let start = min(range.location, end)
+    // Some voices report ranges outside of the text. Clamp without overflowing.
+    let start = min(range.location, nsText.length)
+    let end = start + min(range.length, nsText.length - start)
 
     if let eventSink = eventSink {
       DispatchQueue.main.async {

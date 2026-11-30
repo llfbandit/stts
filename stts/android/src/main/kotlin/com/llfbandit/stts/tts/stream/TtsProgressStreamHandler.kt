@@ -20,6 +20,8 @@ class TtsProgressStreamHandler : EventChannel.StreamHandler {
   }
 
   fun sendEvent(text: String, start: Int, end: Int) {
+    if (eventSink == null) return
+
     // Some engines report ranges outside of the text.
     val wordEnd = end.coerceIn(0, text.length)
     val wordStart = start.coerceIn(0, wordEnd)

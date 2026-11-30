@@ -177,8 +177,10 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     return Array(Set(AVSpeechSynthesisVoice.speechVoices().map { $0.language }))
   }
   
+  // A country is not required, like Android: "en-AU" is available with any English voice.
   func isLanguageAvailable(_ language: String) -> Bool {
-    return getLanguages().contains(where: { isSameLanguageTag($0, language) })
+    let code = languageCode(language)
+    return getLanguages().contains(where: { languageCode($0) == code })
   }
 
   func setVoice(_ voiceId: String) {

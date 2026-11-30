@@ -84,8 +84,16 @@ void main() {
     if (!await ttsReady()) return;
 
     final voices = await tts.getVoices();
-    final voice = voices.firstWhere((v) => v.languageInstalled);
+    final voice = voices.where((v) => v.languageInstalled).firstOrNull;
+    if (voice == null) {
+      skipTest('No installed TTS voice.');
+      return;
+    }
+
     expect(await tts.isLanguageAvailable(voice.language), isTrue);
+    // A country is not required.
+    final code = voice.language.split(RegExp('[-_]')).first;
+    expect(await tts.isLanguageAvailable(code), isTrue);
     expect(await tts.isLanguageAvailable('xx-XX'), isFalse);
   });
 
