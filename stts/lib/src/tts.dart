@@ -73,6 +73,11 @@ class Tts extends TtsPlatformInterface {
   }
 
   @override
+  Future<void> setUseApplicationAudioSession(bool value) {
+    return _safeCall(() => _tts.setUseApplicationAudioSession(value));
+  }
+
+  @override
   Future<void> dispose() => _safeCall(_tts.dispose);
 
   @override

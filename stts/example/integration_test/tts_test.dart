@@ -214,6 +214,16 @@ void main() {
     expect(states.events.last, TtsState.stop);
   });
 
+  testWidgets('speaks with the application audio session', (_) async {
+    if (!await ttsReady()) return;
+
+    await tts.setUseApplicationAudioSession(true);
+    await tts.start(_shortText);
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+  });
+
   testWidgets('add mode: honors pre and post silences', (_) async {
     if (!await ttsReady()) return;
 

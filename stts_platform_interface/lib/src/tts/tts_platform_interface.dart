@@ -92,6 +92,13 @@ abstract class TtsMethodChannelPlatformInterface {
   /// 1.0 is the default volume.
   Future<void> setVolume(double volume);
 
+  /// Makes speech use the application audio session (category, mixing,
+  /// silent switch) instead of a session managed by the system.
+  ///
+  /// iOS only, ignored on other platforms. Defaults to false.
+  /// Reset by [dispose].
+  Future<void> setUseApplicationAudioSession(bool value) async {}
+
   /// Disposes Test-to-Speech instance.
   Future<void> dispose();
 }

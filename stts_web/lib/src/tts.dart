@@ -113,6 +113,9 @@ class Tts extends TtsPlatformInterface {
   }
 
   @override
+  Future<void> setUseApplicationAudioSession(bool value) async {}
+
+  @override
   Future<void> setPitch(double pitch) async {
     if (!_isSupported()) return;
 

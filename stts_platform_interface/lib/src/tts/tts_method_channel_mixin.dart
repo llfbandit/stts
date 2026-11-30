@@ -134,6 +134,13 @@ mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
   }
 
   @override
+  Future<void> setUseApplicationAudioSession(bool value) {
+    return _methodChannel.invokeMethod<void>('setUseApplicationAudioSession', {
+      'value': value,
+    });
+  }
+
+  @override
   Future<void> dispose() {
     return _methodChannel.invokeMethod<void>('dispose');
   }

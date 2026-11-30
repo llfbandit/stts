@@ -48,6 +48,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private var rate: Float = 1.0 // 0.1 - 10.0
   private var volume: Float = 1.0 // 0.0 - 1.0
   private var voiceId: String?
+  private var usesApplicationAudioSession = false
   private var queuedUtterances = [AVSpeechUtterance]()
   
   init(_ ttsStateEventHandler: TtsStateStreamHandler, _ ttsProgressEventHandler: TtsProgressStreamHandler) {
@@ -68,7 +69,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
       synthesizer = AVSpeechSynthesizer()
       
       #if os(iOS)
-      synthesizer?.usesApplicationAudioSession = false
+      synthesizer?.usesApplicationAudioSession = usesApplicationAudioSession
       #endif
 
       synthesizer?.delegate = self
@@ -141,6 +142,14 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     self.volume = volume.clamp(0.0, 1.0)
   }
   
+  func setUseApplicationAudioSession(_ value: Bool) {
+    usesApplicationAudioSession = value
+
+    #if os(iOS)
+    synthesizer?.usesApplicationAudioSession = value
+    #endif
+  }
+
   func setPitch(_ pitch: Float) {
     self.pitch = pitch.clamp(0.5, 2.0)
   }
@@ -212,6 +221,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     setRate(1.0)
     volume = 1.0
     voiceId = nil
+    usesApplicationAudioSession = false
     queuedUtterances.removeAll()
     ttsStateEventHandler.currentState = .stop
   }

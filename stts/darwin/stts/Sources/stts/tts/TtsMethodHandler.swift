@@ -111,6 +111,14 @@ class TtsMethodHandler {
       tts.setVolume(volume.floatValue)
       result(nil)
 
+    case "setUseApplicationAudioSession":
+      guard let value: Bool = call.arg("value") else {
+        return result(FlutterError.invalidArg("tts", "value"))
+      }
+
+      tts.setUseApplicationAudioSession(value)
+      result(nil)
+
     case "dispose":
       tts.dispose()
       result(nil)
