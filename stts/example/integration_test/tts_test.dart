@@ -79,6 +79,12 @@ void main() {
     expect(await tts.getVoicesByLanguage(language), isNotEmpty);
   });
 
+  testWidgets('defaults to the system language', (_) async {
+    if (!await ttsReady()) return;
+
+    expect(await tts.getLanguage(), isNotEmpty);
+  });
+
   testWidgets('sets language', (_) async {
     if (!await ttsReady()) return;
 
