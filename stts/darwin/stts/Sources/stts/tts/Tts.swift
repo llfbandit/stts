@@ -42,7 +42,10 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private let ttsStateEventHandler: TtsStateStreamHandler
   
   private var synthesizer: AVSpeechSynthesizer?
-  private var language = AVSpeechSynthesisVoice.currentLanguageCode()
+  // nil means the system default. It is resolved on demand rather than here:
+  // currentLanguageCode() is a synchronous call into the system speech service,
+  // and this object is created on the main thread during plugin registration.
+  private var language: String?
   private var pitch: Float = 1.0 // 0.5 - 2.0
   private var rate: Float = 1.0 // 0.1 - 10.0
   private var volume: Float = 1.0 // 0.0 - 1.0
@@ -168,7 +171,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   }
   
   func getLanguage() -> String {
-    return language
+    return language ?? AVSpeechSynthesisVoice.currentLanguageCode()
   }
   
   func getLanguages() -> [String] {
@@ -199,7 +202,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   }
   
   private func resetParams() {
-    language = AVSpeechSynthesisVoice.currentLanguageCode()
+    language = nil
     pitch = 1.0
     setRate(1.0)
     volume = 1.0
