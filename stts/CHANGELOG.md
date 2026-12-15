@@ -1,5 +1,6 @@
 ## 1.4.0
 * feat(TTS): Add onProgress, the word about to be spoken. Ranges stay against the whole text after resume.
+* feat(ios): Add tts.ios.setUseApplicationAudioSession to speak with the app audio session.
 * fix(android): Ignore word ranges of the speech stopped by pause, they moved the resume position.
 * fix(windows): Resume TTS when speaking while paused, like other platforms.
 * fix(windows): Free the event sink when a stream is cancelled.

@@ -13,6 +13,9 @@ abstract class TtsPlatformInterface
 
   @override
   Stream<TtsProgress> get onProgress => const Stream.empty();
+
+  @override
+  TtsIos? get ios => null;
 }
 
 /// Text-to-Speech method channel platform interface
@@ -83,6 +86,29 @@ abstract class TtsMethodChannelPlatformInterface {
 
   /// Disposes Test-to-Speech instance.
   Future<void> dispose();
+
+  /// iOS platform specific methods.
+  ///
+  /// Returns [null] when not on iOS platform.
+  TtsIos? get ios;
+}
+
+/// iOS platform specific methods.
+abstract class TtsIos {
+  /// Speaks with your app's audio session instead of a session managed
+  /// by the system.
+  ///
+  /// Use it to control speech with your session category and options
+  /// (e.g. mix with other audio, follow the silent switch).
+  /// You then activate and deactivate the session yourself.
+  ///
+  /// When you also use speech recognition, call `SttIos.manageAudioSession`
+  /// with `false`. Otherwise stopping recognition deactivates the session
+  /// and can stop speech.
+  ///
+  /// Defaults to `false`. A change applies to the next speech after Stop.
+  /// Reset by [TtsMethodChannelPlatformInterface.dispose].
+  Future<void> setUseApplicationAudioSession(bool use);
 }
 
 /// Text-to-Speech event channel platform interface

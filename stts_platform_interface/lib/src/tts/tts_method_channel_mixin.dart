@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'model/model.dart';
@@ -7,6 +8,7 @@ import 'tts_platform_interface.dart';
 mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
   /// The method channel used to interact with the native platform.
   final _methodChannel = const MethodChannel('com.llfbandit.tts/methods');
+  _TtsIosImpl? _ios;
 
   @override
   Future<bool> isSupported() async {
@@ -121,6 +123,29 @@ mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
   @override
   Future<void> dispose() {
     return _methodChannel.invokeMethod<void>('dispose');
+  }
+
+  @override
+  TtsIos? get ios {
+    if (kIsWeb || TargetPlatform.iOS != defaultTargetPlatform) return null;
+
+    _ios ??= _TtsIosImpl(_methodChannel);
+
+    return _ios;
+  }
+}
+
+class _TtsIosImpl implements TtsIos {
+  _TtsIosImpl(this._methodChannel);
+
+  final MethodChannel _methodChannel;
+
+  @override
+  Future<void> setUseApplicationAudioSession(bool use) {
+    return _methodChannel.invokeMethod<void>(
+      'ios.setUseApplicationAudioSession',
+      use,
+    );
   }
 }
 

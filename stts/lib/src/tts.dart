@@ -68,6 +68,12 @@ class Tts extends TtsPlatformInterface {
   Future<void> dispose() => _safeCall(_tts.dispose);
 
   @override
+  TtsIos? get ios {
+    final ios = _tts.ios;
+    return ios != null ? _TtsIos(ios, _safeCall) : null;
+  }
+
+  @override
   Stream<TtsState> get onStateChanged => _tts.onStateChanged;
 
   @override
@@ -81,5 +87,19 @@ class Tts extends TtsPlatformInterface {
     } finally {
       _semaphore.release();
     }
+  }
+}
+
+typedef _SafeCall = Future<T> Function<T>(Future<T> Function() fn);
+
+class _TtsIos implements TtsIos {
+  _TtsIos(this._ios, this._safeCall);
+
+  final TtsIos _ios;
+  final _SafeCall _safeCall;
+
+  @override
+  Future<void> setUseApplicationAudioSession(bool use) {
+    return _safeCall(() => _ios.setUseApplicationAudioSession(use));
   }
 }
