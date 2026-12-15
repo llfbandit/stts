@@ -5,7 +5,7 @@ import FlutterMacOS
 #endif
 
 class TtsMethodHandler {
-  private let tts: Tts
+  let tts: Tts
 
   init(_ tts: Tts) {
     self.tts = tts
@@ -106,7 +106,7 @@ class TtsMethodHandler {
       result(nil)
 
     default:
-      result(FlutterMethodNotImplemented)
+      handlePlatform(call, result: result)
     }
   }
 }
