@@ -21,6 +21,8 @@ class _TtsPageState extends State<TtsPage> {
   final _lang = 'fr-FR';
   StreamSubscription<TtsState>? _stateSubscription;
   TtsState _ttsState = TtsState.stop;
+  StreamSubscription<TtsProgress>? _progressSubscription;
+  TtsProgress? _progress;
 
   double _pitch = 1.0; // 0.0 - 2.0
   double _rate = 1.0; // 0.1 - 10.0
@@ -52,12 +54,19 @@ class _TtsPageState extends State<TtsPage> {
 
     _stateSubscription = _tts.onStateChanged.listen(
       (ttsState) {
-        setState(() => _ttsState = ttsState);
+        setState(() {
+          _ttsState = ttsState;
+          if (ttsState == TtsState.stop) _progress = null;
+        });
       },
       onError: (err) {
         debugPrint(err.toString());
       },
     );
+
+    _progressSubscription = _tts.onProgress.listen((progress) {
+      setState(() => _progress = progress);
+    });
   }
 
   @override
@@ -65,6 +74,7 @@ class _TtsPageState extends State<TtsPage> {
     super.dispose();
 
     _stateSubscription?.cancel();
+    _progressSubscription?.cancel();
     _tts.dispose();
   }
 
@@ -139,7 +149,8 @@ class _TtsPageState extends State<TtsPage> {
                   Text(_volume.toStringAsFixed(2)),
                 ],
               ),
-              SizedBox(height: 100),
+              SizedBox(height: 50),
+              SizedBox(height: 50, child: _buildProgress(context)),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -177,6 +188,29 @@ class _TtsPageState extends State<TtsPage> {
             ],
           );
         }),
+      ),
+    );
+  }
+
+  // Highlights the word being spoken.
+  Widget _buildProgress(BuildContext context) {
+    final progress = _progress;
+    if (progress == null) return const SizedBox.shrink();
+
+    final text = progress.text;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text.substring(0, progress.start)),
+          TextSpan(
+            text: progress.word,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+            ),
+          ),
+          TextSpan(text: text.substring(progress.end)),
+        ],
       ),
     );
   }
