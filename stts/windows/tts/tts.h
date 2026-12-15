@@ -1,3 +1,4 @@
+#include <deque>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -26,10 +27,23 @@ namespace stts {
 		TtsVoiceGender gender = unspecified;
 	};
 
+	// Text given to Start(), spoken as XML.
+	struct TtsUtterance {
+		ULONG streamNumber = 0;
+		std::string text;
+		// UTF-16 length of the text.
+		ULONG textLength = 0;
+		// Position of the text in the input. SAPI counts tags before it, entities count as one character.
+		ULONG textPosition = 0;
+		// SAPI numbers streams from 1 again after a purge. Events of the purged speech
+		// come before the start of the new stream, so these only count once started.
+		bool started = false;
+	};
+
 	class Tts
 	{
 	public:
-		Tts(EventStreamHandler* stateEventHandler);
+		Tts(EventStreamHandler* stateEventHandler, EventStreamHandler* progressEventHandler);
 		~Tts();
 
 		bool IsSupported();
@@ -58,9 +72,16 @@ namespace stts {
 		ISpVoice* m_pVoice;
 		int m_pitch;
 		bool m_isPaused;
-		int m_utteranceQueued = 0;
+		std::deque<TtsUtterance> m_utterances;
 
 		EventStreamHandler* m_stateEventHandler;
+		EventStreamHandler* m_progressEventHandler;
+
+		void OnWordBoundary(ULONG streamNumber, ULONG position, ULONG length);
+		// Stops and releases the voice. Sends the stop state when [notify].
+		void Release(bool notify);
+		// Stops all utterances. Sends the stop state when [notify].
+		void Purge(bool notify);
 
 		HRESULT CreateVoice();
 		bool GetVoiceFromToken(ISpObjectToken* pToken, TtsVoice& voice);

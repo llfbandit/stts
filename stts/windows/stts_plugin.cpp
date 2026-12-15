@@ -71,7 +71,15 @@ namespace stts {
 		std::unique_ptr<StreamHandler<EncodableValue>> pTtsStateEventHandler{ static_cast<StreamHandler<EncodableValue>*>(ttsStateEventHandler) };
 		ttsStateEventChannel->SetStreamHandler(std::move(pTtsStateEventHandler));
 
-		mTts = std::make_unique<Tts>(ttsStateEventHandler);
+		auto ttsProgressEventChannel = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
+			registrar->messenger(), "com.llfbandit.tts/progress",
+			&StandardMethodCodec::GetInstance());
+
+		auto ttsProgressEventHandler = new EventStreamHandler();
+		std::unique_ptr<StreamHandler<EncodableValue>> pTtsProgressEventHandler{ static_cast<StreamHandler<EncodableValue>*>(ttsProgressEventHandler) };
+		ttsProgressEventChannel->SetStreamHandler(std::move(pTtsProgressEventHandler));
+
+		mTts = std::make_unique<Tts>(ttsStateEventHandler, ttsProgressEventHandler);
 	}
 
 	SttsPlugin::~SttsPlugin() {

@@ -1,19 +1,22 @@
 #include "tts.h"
 #include "../utils.h"
 
+#include <algorithm>
+
 namespace stts {
 
-    Tts::Tts(EventStreamHandler* stateEventHandler) :
+    Tts::Tts(EventStreamHandler* stateEventHandler, EventStreamHandler* progressEventHandler) :
         m_stateEventHandler(stateEventHandler),
+        m_progressEventHandler(progressEventHandler),
         m_pVoice(NULL),
         m_pitch(0),
-        m_isPaused(false),
-        m_utteranceQueued(0)
+        m_isPaused(false)
     {
     }
 
     Tts::~Tts() {
-        Dispose();
+        // The event channels may already be gone.
+        Release(false);
     }
 
     bool Tts::IsSupported()
@@ -28,12 +31,35 @@ namespace stts {
         CSpEvent event;
         while (event.GetFrom(pThis->m_pVoice) == S_OK)
         {
-            if (SPEI_END_INPUT_STREAM == event.eEventId)
+            if (SPEI_WORD_BOUNDARY == event.eEventId)
             {
-                pThis->m_utteranceQueued = max(0, pThis->m_utteranceQueued - 1);
-                if (pThis->m_utteranceQueued == 0)
+                // lParam is the position of the word in the input, wParam its length.
+                pThis->OnWordBoundary(event.ulStreamNum, static_cast<ULONG>(event.lParam), static_cast<ULONG>(event.wParam));
+            }
+            else if (SPEI_START_INPUT_STREAM == event.eEventId)
+            {
+                auto& utterances = pThis->m_utterances;
+                auto it = std::find_if(utterances.begin(), utterances.end(),
+                    [&](const TtsUtterance& u) { return u.streamNumber == event.ulStreamNum && !u.started; });
+                if (it != utterances.end())
                 {
-                    pThis->m_stateEventHandler->Success(flutter::EncodableValue(0));
+                    it->started = true;
+                }
+            }
+            else if (SPEI_END_INPUT_STREAM == event.eEventId)
+            {
+                // Purged streams that never started send no end, the speaking one does.
+                // Only ends of tracked and started streams count.
+                auto& utterances = pThis->m_utterances;
+                auto it = std::remove_if(utterances.begin(), utterances.end(),
+                    [&](const TtsUtterance& u) { return u.streamNumber == event.ulStreamNum && u.started; });
+                if (it != utterances.end())
+                {
+                    utterances.erase(it, utterances.end());
+                    if (utterances.empty())
+                    {
+                        pThis->m_stateEventHandler->Success(flutter::EncodableValue(0));
+                    }
                 }
             }
 
@@ -46,17 +72,17 @@ namespace stts {
     }
 
     // We speak with SPF_IS_XML. Escape the text so SAPI says it as-is.
-    inline std::string EscapeXml(const std::string& text) {
-        std::string escaped;
+    inline std::wstring EscapeXml(const std::wstring& text) {
+        std::wstring escaped;
         escaped.reserve(text.size());
 
-        for (char c : text)
+        for (wchar_t c : text)
         {
             switch (c)
             {
-            case '&': escaped += "&amp;"; break;
-            case '<': escaped += "&lt;"; break;
-            case '>': escaped += "&gt;"; break;
+            case L'&': escaped += L"&amp;"; break;
+            case L'<': escaped += L"&lt;"; break;
+            case L'>': escaped += L"&gt;"; break;
             default: escaped += c; break;
             }
         }
@@ -77,26 +103,47 @@ namespace stts {
     {
         ThrowIfFailed(CreateVoice());
 
-        DWORD flags = SPDF_PRONUNCIATION | SPF_ASYNC | SPF_IS_XML;
+        // Speaking while paused resumes, as on other platforms.
+        auto wasIdle = m_utterances.empty() || m_isPaused;
+        // Paused implies queued utterances.
+        auto hadUtterances = !m_utterances.empty();
+
         if (options->mode.compare("flush") == 0)
         {
-            flags |= SPF_PURGEBEFORESPEAK;
+            // Not SPF_PURGEBEFORESPEAK: pending events of the purged streams must be dropped
+            // first, the new utterance may get the stream number of the speaking one.
+            // Also resumes when paused.
+            Purge(false);
         }
 
-        text = 
-            GetPitchTag(m_pitch)
-            +
-            GetSilenceTag(options->preSilenceMs)
-            +
-            EscapeXml(text)
-            +
-            GetSilenceTag(options->postSilenceMs);
+        auto wText = Utf16FromUtf8(text);
+        auto prefix = Utf16FromUtf8(GetPitchTag(m_pitch) + GetSilenceTag(options->preSilenceMs));
+        auto xml = prefix + EscapeXml(wText) + Utf16FromUtf8(GetSilenceTag(options->postSilenceMs));
 
-        ThrowIfFailed(m_pVoice->Speak(Utf16FromUtf8(text).c_str(), flags, NULL));
+        TtsUtterance utterance;
+        utterance.text = text;
+        utterance.textLength = static_cast<ULONG>(wText.size());
+        utterance.textPosition = static_cast<ULONG>(prefix.size());
 
-        m_utteranceQueued++;
+        auto hr = m_pVoice->Speak(xml.c_str(), SPDF_PRONUNCIATION | SPF_ASYNC | SPF_IS_XML, &utterance.streamNumber);
+        if (FAILED(hr))
+        {
+            // A flush already silenced the previous speech, its stop is due.
+            if (hadUtterances && m_utterances.empty())
+            {
+                m_stateEventHandler->Success(flutter::EncodableValue(0));
+            }
+            ThrowIfFailed(hr);
+        }
+        m_utterances.push_back(std::move(utterance));
 
-        if (m_utteranceQueued == 1)
+        if (m_isPaused)
+        {
+            ThrowIfFailed(m_pVoice->Resume());
+            m_isPaused = false;
+        }
+
+        if (wasIdle)
         {
             m_stateEventHandler->Success(flutter::EncodableValue(1));
         }
@@ -104,7 +151,12 @@ namespace stts {
 
     void Tts::Stop()
     {
-        m_utteranceQueued = 0;
+        Purge(true);
+    }
+
+    void Tts::Purge(bool notify)
+    {
+        m_utterances.clear();
 
         if (m_pVoice)
         {
@@ -114,6 +166,19 @@ namespace stts {
                 m_pVoice->Resume();
                 m_isPaused = false;
             }
+
+            // Drop events of the purge, its stream number may be the one of the next utterance.
+            CSpEvent event;
+            while (event.GetFrom(m_pVoice) == S_OK)
+            {
+                event.Clear();
+            }
+        }
+
+        // Ends of purged streams are ignored, they are no longer tracked.
+        if (notify)
+        {
+            m_stateEventHandler->Success(flutter::EncodableValue(0));
         }
     }
 
@@ -305,7 +370,12 @@ namespace stts {
 
     void Tts::Dispose()
     {
-        Stop();
+        Release(true);
+    }
+
+    void Tts::Release(bool notify)
+    {
+        Purge(notify);
 
         if (m_pVoice)
         {
@@ -315,7 +385,6 @@ namespace stts {
 
         m_pitch = 0;
         m_isPaused = false;
-        m_utteranceQueued = 0;
     }
 
     HRESULT Tts::CreateVoice()
@@ -325,8 +394,9 @@ namespace stts {
             HRESULT hr = CoCreateInstance(CLSID_SpVoice, NULL, CLSCTX_ALL, IID_ISpVoice, (void**)&m_pVoice);
             if (FAILED(hr)) return hr;
 
-            // Set the notification type to receive end of speech notifications
-            hr = m_pVoice->SetInterest(SPFEI(SPEI_END_INPUT_STREAM), SPFEI(SPEI_END_INPUT_STREAM));
+            // Set the notification type to receive start and end of speech, and word notifications
+            auto interest = SPFEI(SPEI_START_INPUT_STREAM) | SPFEI(SPEI_END_INPUT_STREAM) | SPFEI(SPEI_WORD_BOUNDARY);
+            hr = m_pVoice->SetInterest(interest, interest);
             if (FAILED(hr)) return hr;
 
             hr = m_pVoice->SetNotifyCallbackFunction((SPNOTIFYCALLBACK*)Tts::SpeakEndNotifyCallback, (WPARAM)this, 0);
@@ -334,6 +404,28 @@ namespace stts {
         }
 
         return S_OK;
+    }
+
+    void Tts::OnWordBoundary(ULONG streamNumber, ULONG position, ULONG length)
+    {
+        // Ignore words of purged or stopped utterances.
+        auto it = std::find_if(m_utterances.begin(), m_utterances.end(),
+            [&](const TtsUtterance& u) { return u.streamNumber == streamNumber && u.started; });
+        if (it == m_utterances.end()) return;
+
+        // Ignore words out of the text, if any.
+        if (position < it->textPosition) return;
+
+        auto start = min(position - it->textPosition, it->textLength);
+        auto end = min(start + length, it->textLength);
+
+        if (start >= end) return;
+
+        m_progressEventHandler->Success(EncodableValue(EncodableMap{
+            {EncodableValue("text"), EncodableValue(it->text)},
+            {EncodableValue("start"), EncodableValue(static_cast<int32_t>(start))},
+            {EncodableValue("end"), EncodableValue(static_cast<int32_t>(end))},
+        }));
     }
 
     void Tts::ThrowIfFailed(HRESULT code)
