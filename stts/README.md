@@ -23,6 +23,9 @@ No dependency. All implementations use what the platform provides.
 | pitch               | ✔️            | ✔️          | ✔️             | ✔️        | ✔️    
 | rate                | ✔️            | ✔️          | ✔️             | ✔️        | ✔️    
 | volume              | ✔️            | ✔️          | ✔️             | ✔️        | ✔️     
+| word progress       | ✔️*           | ✔️          | ✔️             | ✔️**      | ✔️     
+- *: API 26 and above.
+- **: depends on the browser and voice, some don't report words.
 
 ## Usage of Speech-to-Text
 ```dart
@@ -60,6 +63,11 @@ final sub = tts.onStateChanged.listen(
   (ttsState) { /* TtsState.start/stop/pause */ },
   onError: (err) { /* Retrieve listener errors from here */ },
 );
+
+// Get the word about to be spoken.
+tts.onProgress.listen((progress) {
+  /* progress.text.substring(progress.start, progress.end) == progress.word */
+});
 
 // Add utterance. Texts are queued.
 tts.start('Hello');

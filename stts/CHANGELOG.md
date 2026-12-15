@@ -1,3 +1,8 @@
+## 1.4.0
+* feat(TTS): Add onProgress, the word about to be spoken. Ranges stay against the whole text after resume.
+* fix(android): Ignore word ranges of the speech stopped by pause, they moved the resume position.
+* fix(windows): Resume TTS when speaking while paused, like other platforms.
+
 ## 1.3.4
 * chore(ios): Require iOS 13, like the oldest supported Flutter version.
 * fix(macos): Dispose STT and TTS when the app terminates.

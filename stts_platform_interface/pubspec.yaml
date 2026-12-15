@@ -1,7 +1,7 @@
 name: stts_platform_interface
 description: A common interface for the stts package to call dedicated platforms with method channel.
 homepage: https://github.com/llfbandit/stts/tree/main/stts_platform_interface
-version: 1.2.3
+version: 1.3.0
 
 resolution: workspace
 

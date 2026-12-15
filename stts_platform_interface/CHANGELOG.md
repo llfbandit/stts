@@ -1,3 +1,6 @@
+## 1.3.0
+* feat(TTS): Add onProgress, the word about to be spoken.
+
 ## 1.2.3
 * fix(STT/Android): Call onDownloadModelEnd when download model can't start.
 

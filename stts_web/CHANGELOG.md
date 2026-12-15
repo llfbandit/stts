@@ -1,3 +1,6 @@
+## 1.2.0
+* feat(TTS): Add onProgress, the word about to be spoken.
+
 ## 1.1.2
 * fix(TTS): Ignore end event from cancelled utterances.
 * fix(TTS): Wait for browser to load voices.
