@@ -64,7 +64,8 @@ class Tts extends TtsPlatformInterface {
 
   @override
   Future<void> pause() async {
-    if (!_isSupported()) return;
+    // Nothing to pause when idle, as on other platforms.
+    if (!_isSupported() || _utterances.isEmpty) return;
 
     // We don't use pause/resume from SpeechSynthesis because
     // the utterance is spoken entirely before pausing.

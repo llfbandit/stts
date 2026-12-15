@@ -278,7 +278,6 @@ void main() {
     expect(after, isNot(contains(TtsState.start)));
   });
 
-  // Web reports pause even when idle.
   testWidgets('pause while idle does nothing', (_) async {
     if (!await ttsReady()) return;
 
@@ -292,7 +291,7 @@ void main() {
     final started = await states.waitFor(TtsState.start);
     await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
     expect(states.events, isNot(contains(TtsState.pause)));
-  }, skip: isBrowser);
+  });
 
   // Returns false and skips the test when words can't be reported.
   Future<bool> progressReady() async {

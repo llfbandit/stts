@@ -1,5 +1,6 @@
 ## 1.2.0
 * feat(TTS): Add onProgress, the word about to be spoken.
+* fix(TTS): Ignore pause when nothing is spoken.
 
 ## 1.1.2
 * fix(TTS): Ignore end event from cancelled utterances.
