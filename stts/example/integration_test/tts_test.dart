@@ -153,6 +153,39 @@ void main() {
     await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
   });
 
+  testWidgets('gives iOS methods only on iOS', (_) async {
+    expect(tts.ios, isIOS ? isNotNull : isNull);
+  });
+
+  testWidgets('speaks with the application audio session', (_) async {
+    if (!await ttsReady()) return;
+
+    // Speaks and waits for the end, returns the index of the stop event.
+    Future<int> speak([int from = 0]) async {
+      await tts.start(_shortText);
+      final started = await states.waitFor(TtsState.start, from: from);
+      return states.waitFor(
+        TtsState.stop,
+        from: started,
+        timeout: _speakTimeout,
+      );
+    }
+
+    var stopped = await speak();
+
+    // Changed after the speech ended by itself, without stop().
+    await tts.ios!.setUseApplicationAudioSession(true);
+    stopped = await speak(stopped);
+
+    // Kept after stop(), which creates a new synthesizer.
+    await tts.stop();
+    stopped = await speak(stopped);
+
+    // And back to the session managed by the system.
+    await tts.ios!.setUseApplicationAudioSession(false);
+    await speak(stopped);
+  }, skip: !isIOS);
+
   testWidgets('add mode: stops once after all utterances', (_) async {
     if (!await ttsReady()) return;
 
