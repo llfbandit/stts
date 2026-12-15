@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:stts_platform_interface/stts_platform_interface.dart';
 import 'package:web/web.dart';
@@ -12,9 +13,11 @@ class Tts extends TtsPlatformInterface {
   double _pitch = 1.0; // 0.0 - 2.0
   late final bool _supported;
   StreamController<TtsState>? _stateStreamCtrl;
+  StreamController<TtsProgress>? _progressStreamCtrl;
   TtsState _state = TtsState.stop;
+  // Index of the last word spoken in the whole text of the first utterance.
   var _utteranceLastPosition = 0;
-  final _utterances = <SpeechSynthesisUtterance>[];
+  final _utterances = <_Utterance>[];
   var _pauseRequested = false;
   Future<void>? _voicesReady;
 
@@ -42,12 +45,13 @@ class Tts extends TtsPlatformInterface {
       _stop();
     }
 
-    final utterance = _addUtterance(text);
+    final utterance = _createUtterance(text);
+    _utterances.add(utterance);
 
     if (_pauseRequested) {
       resume();
     } else {
-      _synth.speak(utterance);
+      _synth.speak(utterance.native);
     }
   }
 
@@ -78,22 +82,23 @@ class Tts extends TtsPlatformInterface {
 
     // Replay first utterance from last known position
     final first = _utterances[0];
-    final position = _utteranceLastPosition.clamp(0, first.text.length);
-    // Boundaries now count from the text we cut.
-    _utteranceLastPosition = 0;
+    // Keep at least one character, an empty utterance may never end.
+    final last = first.text.isEmpty ? 0 : first.text.length - 1;
+    final position = _utteranceLastPosition.clamp(0, last);
 
     // Cancelled utterances may still report events.
     // Speak copies to tell them apart.
     for (var i = 0; i < _utterances.length; i++) {
       final utterance = _utterances[i];
       _utterances[i] = _createUtterance(
-        i == 0 ? utterance.text.substring(position) : utterance.text,
-        from: utterance,
+        utterance.text,
+        offset: i == 0 ? position : 0,
+        from: utterance.native,
       );
     }
 
     for (var utterance in _utterances) {
-      _synth.speak(utterance);
+      _synth.speak(utterance.native);
     }
   }
 
@@ -201,6 +206,12 @@ class Tts extends TtsPlatformInterface {
     return _stateStreamCtrl!.stream;
   }
 
+  @override
+  Stream<TtsProgress> get onProgress {
+    _progressStreamCtrl ??= StreamController.broadcast();
+    return _progressStreamCtrl!.stream;
+  }
+
   void _updateState(TtsState state) {
     final ctrl = _stateStreamCtrl;
     if (ctrl == null) {
@@ -222,6 +233,13 @@ class Tts extends TtsPlatformInterface {
     if (ctrl.hasListener && !ctrl.isClosed) {
       ctrl.addError(error);
     }
+  }
+
+  void _updateProgress(TtsProgress progress) {
+    final ctrl = _progressStreamCtrl;
+    if (ctrl == null || !ctrl.hasListener || ctrl.isClosed) return;
+
+    ctrl.add(progress);
   }
 
   void _init() {
@@ -284,37 +302,34 @@ class Tts extends TtsPlatformInterface {
         );
   }
 
-  SpeechSynthesisUtterance _addUtterance(String text) {
-    final utterance = _createUtterance(text);
-    _utterances.add(utterance);
-
-    return utterance;
-  }
-
+  // Speaks [text] from [offset].
   // Settings are taken from [from] when given, or from current ones.
-  SpeechSynthesisUtterance _createUtterance(
+  _Utterance _createUtterance(
     String text, {
+    int offset = 0,
     SpeechSynthesisUtterance? from,
   }) {
-    final utterance = SpeechSynthesisUtterance(text)
+    final native = SpeechSynthesisUtterance(text.substring(offset))
       ..lang = from?.lang ?? _language
       ..pitch = from?.pitch ?? _pitch
       ..rate = from?.rate ?? _rate
       ..voice = from != null ? from.voice : _voice
       ..volume = from?.volume ?? _volume;
 
-    utterance.onerror = (SpeechSynthesisErrorEvent event) {
+    final utterance = _Utterance(native, text, offset);
+
+    native.onerror = (SpeechSynthesisErrorEvent event) {
       if (event.error == 'canceled' || event.error == 'interrupted') return;
       console.error(event.error.toJS);
       _updateStateError(event.error);
       stop();
     }.toJS;
 
-    utterance.onstart = (JSAny event) {
+    native.onstart = (JSAny event) {
       _updateState(TtsState.start);
     }.toJS;
 
-    utterance.onend = (JSAny event) {
+    native.onend = (JSAny event) {
       // this event may be triggered even when canceling.
       if (_pauseRequested) return;
 
@@ -333,19 +348,60 @@ class Tts extends TtsPlatformInterface {
       }
     }.toJS;
 
-    utterance.onboundary = (SpeechSynthesisEvent event) {
+    native.onboundary = (SpeechSynthesisEvent event) {
+      // Cancelled utterances may still report events.
+      if (_pauseRequested) return;
+
       // The position belongs to the utterance being spoken.
       if (_utterances.isEmpty || !identical(_utterances.first, utterance)) {
         return;
       }
 
-      if (event.name == 'word') {
-        _utteranceLastPosition = event.charIndex;
+      if (event.name != 'word') return;
+
+      // The spoken text is cut on resume, report against the whole text.
+      final start = (offset + event.charIndex).clamp(0, text.length);
+      _utteranceLastPosition = start;
+
+      final end = _wordEnd(text, start, _charLength(event));
+      if (start < end) {
+        _updateProgress(TtsProgress(text: text, start: start, end: end));
       }
     }.toJS;
 
     return utterance;
   }
+
+  // Not reported by all browsers.
+  int? _charLength(SpeechSynthesisEvent event) {
+    return event.getProperty<JSNumber?>('charLength'.toJS)?.toDartInt;
+  }
+
+  // End of the word starting at [start], up to the next white space
+  // without trailing punctuation when the browser gives no length.
+  int _wordEnd(String text, int start, int? length) {
+    if (length != null && length > 0) {
+      return (start + length).clamp(start, text.length);
+    }
+
+    final index = text.indexOf(RegExp(r'\s'), start);
+    var end = index == -1 ? text.length : index;
+    end = _trimEnd(text, start, end, ',;:!?…');
+    // Abbreviations such as "U.S." keep their final dot.
+    if (_abbreviation.hasMatch(text.substring(start, end))) return end;
+    return _trimEnd(text, start, end, '.');
+  }
+
+  // Drops trailing [chars] from the word, keeping at least one character.
+  // Quotes and brackets are kept, they may belong to the word.
+  int _trimEnd(String text, int start, int end, String chars) {
+    while (end > start + 1 && chars.contains(text[end - 1])) {
+      end--;
+    }
+    return end;
+  }
+
+  static final _abbreviation = RegExp(r'^(\p{L}\.){2,}$', unicode: true);
 
   TtsVoice _mapVoice(SpeechSynthesisVoice voice) {
     return TtsVoice(
@@ -357,4 +413,15 @@ class Tts extends TtsPlatformInterface {
       gender: TtsVoiceGender.unspecified,
     );
   }
+}
+
+/// An utterance and the text given to start().
+///
+/// [native] speaks [text] from [offset], resume cuts what was already spoken.
+class _Utterance {
+  _Utterance(this.native, this.text, this.offset);
+
+  final SpeechSynthesisUtterance native;
+  final String text;
+  final int offset;
 }

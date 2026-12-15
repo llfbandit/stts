@@ -10,6 +10,9 @@ abstract class TtsPlatformInterface
   ///
   /// Defaults to [TtsPlatform].
   static TtsPlatformInterface instance = TtsPlatform();
+
+  @override
+  Stream<TtsProgress> get onProgress => const Stream.empty();
 }
 
 /// Text-to-Speech method channel platform interface
@@ -22,10 +25,7 @@ abstract class TtsMethodChannelPlatformInterface {
   /// Refer to [TtsOptions] for available options.
   ///
   /// Refer to [onStateChanged] for accurate state.
-  Future<void> start(
-    String text, {
-    TtsOptions options = const TtsOptions(),
-  });
+  Future<void> start(String text, {TtsOptions options = const TtsOptions()});
 
   /// Stops and clears all utterances.
   ///
@@ -89,4 +89,13 @@ abstract class TtsMethodChannelPlatformInterface {
 abstract class TtsEventChannelPlatformInterface {
   /// Stream for receiving Text-to-Speech states and errors.
   Stream<TtsState> get onStateChanged;
+
+  /// Stream for receiving the word about to be spoken.
+  ///
+  /// Ranges are always given against the whole text of the utterance,
+  /// also after [TtsMethodChannelPlatformInterface.resume].
+  ///
+  /// Events depend on the engine and voice, some don't report words.
+  /// Android: API 26 and above.
+  Stream<TtsProgress> get onProgress;
 }

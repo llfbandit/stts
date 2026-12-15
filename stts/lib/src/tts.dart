@@ -70,6 +70,9 @@ class Tts extends TtsPlatformInterface {
   @override
   Stream<TtsState> get onStateChanged => _tts.onStateChanged;
 
+  @override
+  Stream<TtsProgress> get onProgress => _tts.onProgress;
+
   // Runs platform calls one at a time. Native implementations rely on it.
   Future<T> _safeCall<T>(Future<T> Function() fn) async {
     await _semaphore.acquire();

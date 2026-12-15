@@ -126,9 +126,13 @@ mixin TtsMethodChannel implements TtsMethodChannelPlatformInterface {
 
 mixin TtsEventChannel implements TtsEventChannelPlatformInterface {
   final _stateEventChannel = const EventChannel('com.llfbandit.tts/states');
+  final _progressEventChannel =
+      const EventChannel('com.llfbandit.tts/progress');
 
+  // One stream per channel: each receiveBroadcastStream() call would replace
+  // the channel handler of the previous one, and native keeps a single sink.
   @override
-  Stream<TtsState> get onStateChanged =>
+  late final Stream<TtsState> onStateChanged =
       _stateEventChannel.receiveBroadcastStream().map<TtsState>(
             (state) => switch (state) {
               0 => TtsState.stop,
@@ -137,4 +141,9 @@ mixin TtsEventChannel implements TtsEventChannelPlatformInterface {
               _ => TtsState.stop,
             },
           );
+
+  @override
+  late final Stream<TtsProgress> onProgress = _progressEventChannel
+      .receiveBroadcastStream()
+      .map<TtsProgress>((event) => TtsProgress.fromMap(event as Map));
 }
