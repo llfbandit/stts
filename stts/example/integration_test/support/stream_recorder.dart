@@ -44,6 +44,26 @@ class StreamRecorder<T> {
     }
   }
 
+  /// Waits until [condition] is true, checked on each recorded event.
+  Future<void> waitUntil(
+    bool Function() condition, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+
+    while (!condition()) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        throw TimeoutException(
+          'Condition not met. Events: $events, errors: $errors',
+          timeout,
+        );
+      }
+
+      await _changes.stream.first.timeout(remaining, onTimeout: () {});
+    }
+  }
+
   /// Returns events recorded during the next [duration].
   Future<List<T>> eventsDuring(Duration duration) async {
     final start = events.length;

@@ -16,6 +16,7 @@ void main() {
 
   late Tts tts;
   late StreamRecorder<TtsState> states;
+  late StreamRecorder<TtsProgress> progress;
   var ready = false;
 
   // Returns false and skips the test when TTS can't be used on this device.
@@ -50,6 +51,7 @@ void main() {
     ready = false;
     tts = Tts();
     states = StreamRecorder(tts.onStateChanged);
+    progress = StreamRecorder(tts.onProgress);
   });
 
   tearDown(() async {
@@ -59,6 +61,7 @@ void main() {
     await tts.stop();
     await tts.dispose();
     await states.cancel();
+    await progress.cancel();
 
     // An unsupported engine reports its initialisation error.
     if (ready) {
@@ -273,6 +276,203 @@ void main() {
 
     final after = await states.eventsDuring(const Duration(seconds: 2));
     expect(after, isNot(contains(TtsState.start)));
+  });
+
+  // Returns false and skips the test when words can't be reported.
+  Future<bool> progressReady() async {
+    if (!await ttsReady()) return false;
+    if (isAndroid && await TestHooks.getSdkInt() < 26) {
+      return skipTest('Word ranges need API 26.');
+    }
+    return true;
+  }
+
+  // Each event is a word of [text], in speaking order.
+  void expectWordsOf(String text, List<TtsProgress> events) {
+    expect(events, isNotEmpty, reason: 'No word reported');
+
+    for (final event in events) {
+      expect(event.text, text);
+      expect(event.start, greaterThanOrEqualTo(0));
+      expect(event.end, lessThanOrEqualTo(text.length));
+      expect(event.word, text.substring(event.start, event.end));
+      expect(event.word.trim(), isNotEmpty, reason: '$event');
+    }
+
+    final starts = events.map((e) => e.start).toList();
+    expect(starts, orderedEquals([...starts]..sort()));
+  }
+
+  testWidgets('reports words being spoken', (_) async {
+    if (!await progressReady()) return;
+
+    await tts.start(_longText);
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+
+    expectWordsOf(_longText, progress.events);
+    // The last word is reported.
+    expect(progress.events.last.end, greaterThan(_longText.length - 10));
+  });
+
+  testWidgets('reports words against the whole text after resume', (_) async {
+    if (!await progressReady()) return;
+
+    await tts.start(_longText);
+    final started = await states.waitFor(TtsState.start);
+    // Pause in the middle of the text.
+    await progress.waitUntil(() => progress.events.length >= 4);
+
+    await tts.pause();
+    final paused = await states.waitFor(TtsState.pause, from: started);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final beforeResume = progress.events.length;
+    final lastStart = progress.events.last.start;
+
+    await tts.resume();
+    final resumed = await states.waitFor(TtsState.start, from: paused);
+    await states.waitFor(TtsState.stop, from: resumed, timeout: _speakTimeout);
+
+    final afterResume = progress.events.sublist(beforeResume);
+    expectWordsOf(_longText, afterResume);
+    // Speech goes on from the paused word, not from the start of the text.
+    expect(afterResume.first.start, greaterThanOrEqualTo(lastStart));
+  });
+
+  testWidgets('reports words of each queued utterance', (_) async {
+    if (!await progressReady()) return;
+
+    const first = 'First sentence here.';
+    const second = 'Second sentence there.';
+    await tts.start(first);
+    await tts.start(second);
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+
+    final texts = progress.events.map((e) => e.text).toSet().toList();
+    expect(texts, [first, second]);
+    expectWordsOf(
+      first,
+      progress.events.where((e) => e.text == first).toList(),
+    );
+    expectWordsOf(
+      second,
+      progress.events.where((e) => e.text == second).toList(),
+    );
+  });
+
+  testWidgets('reports words after flushing several queued utterances', (
+    _,
+  ) async {
+    if (!await progressReady()) return;
+
+    for (var i = 0; i < 3; i++) {
+      await tts.start(_longText);
+    }
+    final started = await states.waitFor(TtsState.start);
+    await progress.waitUntil(() => progress.events.isNotEmpty);
+
+    // Windows numbers streams from 1 again after a purge.
+    const text = 'One two three four five six seven eight.';
+    await tts.start(text, options: const TtsOptions(mode: TtsQueueMode.flush));
+    final flushed = progress.events.length;
+
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+    final after = await states.eventsDuring(const Duration(seconds: 2));
+
+    expect(states.events.where((s) => s == TtsState.stop), hasLength(1));
+    expect(after, isNot(contains(TtsState.start)));
+
+    // Words of the flushed speech may still come right after the flush.
+    final words = progress.events
+        .skip(flushed)
+        .where((e) => e.text == text)
+        .toList();
+    expectWordsOf(text, words);
+    // Stop comes after the last word.
+    expect(words.last.end, greaterThan(text.length - 10));
+  });
+
+  testWidgets('reports words of a flush right after stop', (_) async {
+    if (!await progressReady()) return;
+
+    await tts.start(_longText);
+    final started = await states.waitFor(TtsState.start);
+    await progress.waitUntil(() => progress.events.isNotEmpty);
+    await tts.stop();
+
+    // Windows numbers the stop and the next streams from 1 again.
+    const text = 'One two three four five six seven eight.';
+    await tts.start(text, options: const TtsOptions(mode: TtsQueueMode.flush));
+    final restarted = await states.waitFor(TtsState.start, from: started + 1);
+    await states.waitFor(
+      TtsState.stop,
+      from: restarted,
+      timeout: _speakTimeout,
+    );
+
+    final words = progress.events.where((e) => e.text == text).toList();
+    expectWordsOf(text, words);
+    expect(words.last.end, greaterThan(text.length - 10));
+  });
+
+  testWidgets('reports words of a flush right after start', (_) async {
+    if (!await progressReady()) return;
+
+    // Not awaited: the flush comes before events of the first speech are handled.
+    // Windows numbers the flushed and the new streams alike.
+    final first = tts.start(_longText);
+    const text = 'One two three four five six seven eight.';
+    await tts.start(text, options: const TtsOptions(mode: TtsQueueMode.flush));
+    await first;
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+    final after = await states.eventsDuring(const Duration(seconds: 2));
+
+    expect(states.events.where((s) => s == TtsState.stop), hasLength(1));
+    expect(after, isNot(contains(TtsState.start)));
+
+    final words = progress.events.where((e) => e.text == text).toList();
+    expectWordsOf(text, words);
+    // Stop comes after the last word.
+    expect(words.last.end, greaterThan(text.length - 10));
+  });
+
+  testWidgets('flush while paused speaks the new text', (_) async {
+    if (!await progressReady()) return;
+
+    await tts.start(_longText);
+    final started = await states.waitFor(TtsState.start);
+    await progress.waitUntil(() => progress.events.isNotEmpty);
+
+    await tts.pause();
+    final paused = await states.waitFor(TtsState.pause, from: started);
+
+    const text = 'One two three four five six seven eight.';
+    await tts.start(text, options: const TtsOptions(mode: TtsQueueMode.flush));
+    final resumed = await states.waitFor(TtsState.start, from: paused);
+    await states.waitFor(TtsState.stop, from: resumed, timeout: _speakTimeout);
+
+    final words = progress.events.where((e) => e.text == text).toList();
+    expectWordsOf(text, words);
+    expect(words.last.end, greaterThan(text.length - 10));
+  });
+
+  testWidgets('reports words of escaped text', (_) async {
+    if (!await progressReady()) return;
+
+    // Windows speaks XML, these are escaped.
+    const text = 'Tom & Jerry <3 cheese > bread.';
+    await tts.start(text);
+
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+
+    expectWordsOf(text, progress.events);
+    expect(progress.events.map((e) => e.word), contains('Jerry'));
   });
 
   testWidgets('speaks again after dispose', (_) async {

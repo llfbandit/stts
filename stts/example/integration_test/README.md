@@ -3,7 +3,7 @@
 Live tests of the plugin on a real device, simulator or browser. They use the
 platform engines, so results depend on the device (voices, recognizer, network).
 
-- `tts_test.dart`: speaking, queue modes, pause/resume, stop, dispose.
+- `tts_test.dart`: speaking, queue modes, pause/resume, word progress, stop, dispose.
 - `stt_test.dart`: recognition lifecycle only (no speech is spoken to the microphone).
 
 Tests skip themselves when the feature is unavailable on the device
