@@ -40,6 +40,7 @@ extension Comparable {
 
 class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private let ttsStateEventHandler: TtsStateStreamHandler
+  private let ttsProgressEventHandler: TtsProgressStreamHandler
   
   private var synthesizer: AVSpeechSynthesizer?
   private var language = AVSpeechSynthesisVoice.currentLanguageCode()
@@ -49,8 +50,9 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private var voiceId: String?
   private var queuedUtterances = [AVSpeechUtterance]()
   
-  init(_ ttsStateEventHandler: TtsStateStreamHandler) {
+  init(_ ttsStateEventHandler: TtsStateStreamHandler, _ ttsProgressEventHandler: TtsProgressStreamHandler) {
     self.ttsStateEventHandler = ttsStateEventHandler
+    self.ttsProgressEventHandler = ttsProgressEventHandler
     
     super.init()
     
@@ -239,6 +241,25 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     ttsStateEventHandler.sendEvent(TtsState.start)
   }
   
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    willSpeakRangeOfSpeechString characterRange: NSRange,
+    utterance: AVSpeechUtterance
+  ) {
+    // Ignore utterances flushed or stopped since, their events can still arrive.
+    if !queuedUtterances.contains(where: { $0 === utterance }) { return }
+
+    // NSRange counts UTF-16 code units, like Dart strings.
+    // Some voices report ranges outside of the text.
+    let length = (utterance.speechString as NSString).length
+    let start = min(max(characterRange.location, 0), length)
+    let end = min(start + max(characterRange.length, 0), length)
+
+    if start < end {
+      ttsProgressEventHandler.sendEvent(utterance.speechString, start: start, end: end)
+    }
+  }
+
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
     // Ignore utterances flushed or stopped since, their events can still arrive.
     if !queuedUtterances.contains(where: { $0 === utterance }) { return }
