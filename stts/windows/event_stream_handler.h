@@ -29,7 +29,7 @@ namespace stts {
         }
 
         std::unique_ptr<StreamHandlerError<EncodableValue>> OnCancelInternal(const EncodableValue* arguments) override {
-            m_sink.release();
+            m_sink = nullptr;
             return nullptr;
         }
 
