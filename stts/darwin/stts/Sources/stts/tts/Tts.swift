@@ -43,7 +43,9 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   private let ttsProgressEventHandler: TtsProgressStreamHandler
   
   private var synthesizer: AVSpeechSynthesizer?
-  private var language = AVSpeechSynthesisVoice.currentLanguageCode()
+  // Read the system language on first use, not here: the first read may be slow
+  // and this object is created at plugin registration.
+  private var language: String?
   private var pitch: Float = 1.0 // 0.5 - 2.0
   private var rate: Float = 1.0 // 0.1 - 10.0
   private var volume: Float = 1.0 // 0.0 - 1.0
@@ -104,7 +106,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
     if let voiceId = voiceId {
       utterance.voice = AVSpeechSynthesisVoice(identifier: voiceId)
     } else {
-      utterance.voice = AVSpeechSynthesisVoice(language: language)
+      utterance.voice = AVSpeechSynthesisVoice(language: getLanguage())
     }
 
     queuedUtterances.append(utterance)
@@ -183,6 +185,8 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   }
   
   func getLanguage() -> String {
+    let language = self.language ?? AVSpeechSynthesisVoice.currentLanguageCode()
+    self.language = language
     return language
   }
   
@@ -214,7 +218,7 @@ class Tts: NSObject, AVSpeechSynthesizerDelegate {
   }
   
   private func resetParams() {
-    language = AVSpeechSynthesisVoice.currentLanguageCode()
+    language = nil
     pitch = 1.0
     setRate(1.0)
     volume = 1.0
