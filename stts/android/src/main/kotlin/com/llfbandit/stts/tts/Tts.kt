@@ -13,12 +13,25 @@ import com.llfbandit.stts.tts.model.TtsError
 import com.llfbandit.stts.tts.model.TtsOptions
 import com.llfbandit.stts.tts.model.TtsQueueMode
 import com.llfbandit.stts.tts.model.TtsState
+import com.llfbandit.stts.tts.stream.TtsProgressStreamHandler
 import com.llfbandit.stts.tts.stream.TtsStateStreamHandler
 import java.util.UUID
 
-data class UtteranceInfo(val id: String, val text: String, val silenceMs: Long? = null)
+// Speaks text from offset, resume cuts what was already spoken.
+data class UtteranceInfo(
+  val id: String,
+  val text: String,
+  val silenceMs: Long? = null,
+  val offset: Int = 0
+) {
+  val spokenText: String get() = text.substring(offset)
+}
 
-class Tts(private val context: Context, private val ttsStateStreamHandler: TtsStateStreamHandler) {
+class Tts(
+  private val context: Context,
+  private val ttsStateStreamHandler: TtsStateStreamHandler,
+  private val ttsProgressStreamHandler: TtsProgressStreamHandler
+) {
   companion object {
     private const val LOG_TAG = "Tts"
     private const val SIL_PRE = "SIL_PRE_"
@@ -29,6 +42,7 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
   private var volume = 1.0f
   private var isSupported = false
   private val utterances = ArrayList<UtteranceInfo>()
+  // Index of the last word spoken in the whole text of the first utterance.
   private var utteranceLastPosition = 0
   private var utterancePaused = false
   private val uiThreadHandler = Handler(Looper.getMainLooper())
@@ -105,15 +119,15 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
     utterancePaused = false
     if (utterances.isEmpty()) return
 
+    // New IDs tell late callbacks of the stopped speech apart.
+    for (i in utterances.indices) {
+      utterances[i] = utterances[i].copy(id = UUID.randomUUID().toString())
+    }
+
     // Replay first utterance from last known position
     val info = utterances[0]
     if (utteranceLastPosition != 0 && info.text.isNotEmpty() && info.silenceMs == null) {
-      utterances[0] = UtteranceInfo(
-        info.id,
-        info.text.substring(utteranceLastPosition.coerceIn(0, info.text.length - 1))
-      )
-      // Next ranges are relative to the trimmed text.
-      utteranceLastPosition = 0
+      utterances[0] = info.copy(offset = utteranceLastPosition.coerceIn(0, info.text.length - 1))
     }
 
     utterances.forEach { speak(it) }
@@ -232,7 +246,7 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
       val params = Bundle()
       params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
 
-      tts?.speak(utterance.text, queue, params, utterance.id)
+      tts?.speak(utterance.spokenText, queue, params, utterance.id)
     }
   }
 
@@ -299,9 +313,19 @@ class Tts(private val context: Context, private val ttsStateStreamHandler: TtsSt
     // Called only on API 26+, otherwise resume will replay from index 0
     override fun onRangeStart(utteranceId: String, startAt: Int, endAt: Int, frame: Int) {
       uiThreadHandler.post {
-        // Ignore ranges from an utterance already flushed or done.
-        if (utterances.firstOrNull()?.id == utteranceId) {
-          utteranceLastPosition = startAt
+        // Ignore ranges from an utterance already flushed, done or paused.
+        val info = utterances.firstOrNull()
+        if (utterancePaused || info?.id != utteranceId) return@post
+
+        // Ranges are relative to the spoken text, report them against the whole text.
+        // Some engines report ranges outside of the text.
+        val start = (info.offset + startAt).coerceIn(0, info.text.length)
+        val end = (info.offset + endAt).coerceIn(start, info.text.length)
+
+        utteranceLastPosition = start
+
+        if (start < end) {
+          ttsProgressStreamHandler.sendEvent(info.text, start, end)
         }
       }
 
