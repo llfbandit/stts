@@ -3,6 +3,7 @@
 * fix(android): Ignore word ranges of the speech stopped by pause, they moved the resume position.
 * fix(windows): Resume TTS when speaking while paused, like other platforms.
 * fix(windows): Free the event sink when a stream is cancelled.
+* fix(windows): Ignore TTS pause when nothing is spoken.
 
 ## 1.3.4
 * chore(ios): Require iOS 13, like the oldest supported Flutter version.

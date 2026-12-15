@@ -184,7 +184,8 @@ namespace stts {
 
     void Tts::Pause()
     {
-        if (m_pVoice && !m_isPaused)
+        // Nothing to pause when idle, as on other platforms.
+        if (m_pVoice && !m_isPaused && !m_utterances.empty())
         {
             ThrowIfFailed(m_pVoice->Pause());
             m_isPaused = true;

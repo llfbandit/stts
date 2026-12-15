@@ -278,6 +278,22 @@ void main() {
     expect(after, isNot(contains(TtsState.start)));
   });
 
+  // Web reports pause even when idle.
+  testWidgets('pause while idle does nothing', (_) async {
+    if (!await ttsReady()) return;
+
+    await tts.pause();
+    await tts.resume();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(states.events, isEmpty);
+
+    // Speaking still works, and doesn't stay paused.
+    await tts.start(_shortText);
+    final started = await states.waitFor(TtsState.start);
+    await states.waitFor(TtsState.stop, from: started, timeout: _speakTimeout);
+    expect(states.events, isNot(contains(TtsState.pause)));
+  }, skip: isBrowser);
+
   // Returns false and skips the test when words can't be reported.
   Future<bool> progressReady() async {
     if (!await ttsReady()) return false;
